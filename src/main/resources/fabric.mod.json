@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "hideclanbysemi",
+  "version": "${version}",
+  "name": "HideClanBySemi",
+  "description": "Controle visual local de aliados para eventos CxC.",
+  "environment": "client",
+  "entrypoints": {"client": ["dev.hideclanbysemi.client.HideClanBySemiClient"]},
+  "mixins": ["hideclanbysemi.mixins.json"],
+  "accessWidener": "hideclanbysemi.accesswidener",
+  "depends": {"fabricloader": ">=0.15.11", "minecraft": "1.20.1", "java": ">=17", "fabric-api": ">=0.92.2+1.20.1"}
+}
