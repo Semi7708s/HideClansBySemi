@@ -29,7 +29,7 @@ public final class HideClanBySemiHud {
         && (client.world == null
             || client.options.hudHidden
             || !h.enabled
-            || (h.onlyActive && !c.enabled)
+            || (h.onlyActive && !c.enabled && !c.combat.enabled)
             || (h.onlyReveal && !revealing))) return;
     List<String> lines = new ArrayList<>();
     if (h.title) lines.add("HideClanBySemi | " + (c.enabled ? "ON" : "OFF"));
@@ -43,6 +43,11 @@ public final class HideClanBySemiHud {
     if (h.hidden) lines.add(t("status.hidden") + ": " + RenderManager.hiddenCount());
     if (h.profile) lines.add(t("status.profile") + ": " + c.name);
     if (h.reveal && c.reveal.indicator && revealing) lines.add(t("notice.reveal_start"));
+    if (c.combat.hud) {
+      String status = app.combat.suspended() ? "SUSPENDED" : app.combat.mode().name();
+      if (status.equals("NORMAL")) status = "OFF";
+      lines.add(t("combat.hud") + ": " + t("combat.status." + status));
+    }
     if (lines.isEmpty()) return;
     int w = lines.stream().mapToInt(client.textRenderer::getWidth).max().orElse(0) + 12,
         height = lines.size() * 12 + 8;

@@ -1,16 +1,80 @@
-# HideClanBySemi — relatório de migração e validação
+# HideClanBySemi — validação e proteção de combate
 
 [Guia principal em português](../README.md) · [English user guide](../README.en-US.md)
 
 ## Conclusão e escopo da evidência
 
-**Implementação migrada e renomeada, compilação aprovada, 120 testes aprovados e inicialização do cliente observada. A validação funcional gráfica/multiplayer não está concluída.**
+**Implementação migrada e renomeada, compilação aprovada, 186 testes aprovados e inicialização do cliente observada. A validação funcional gráfica/multiplayer não está concluída.**
 
 A referência foi o projeto existente HideClanLula para Minecraft 1.20.2, não uma recriação. Antes das alterações, `gradlew.bat clean test build` passou com **92 testes**. Foram identificados **41 arquivos Java de produção** e três classes de testes. O projeto não possuía `.git`, remote ou licença própria. Foi preservado um backup ZIP local em `.backups/`, incluindo fontes, Wrapper, build, documentação, JAR original e configurações/opções locais disponíveis. Essa pasta é privada e ignorada no versionamento.
 
-A versão atual tem **43 arquivos Java de produção**: os 41 anteriores migrados e dois auxiliares de migração. Há cinco classes de testes. A contagem de produção segue a convenção anterior, por arquivo Java; não conta separadamente enums, records e classes aninhadas.
+A migração anterior estabeleceu 43 arquivos Java de produção e 120 testes. A versão atual, com Ally Attack Protection, tem **49 arquivos Java de produção** e oito classes de testes: preserva os 43 arquivos anteriores e adiciona cinco classes de combate e um Mixin. Há 66 novas execuções de testes, sem remover as 120 anteriores. A contagem de produção segue a convenção anterior, por arquivo Java; não conta separadamente enums, records e classes aninhadas.
 
 Validação realizada em Windows, com JDK 17. Não foi executada compilação em Linux/macOS; scripts e caminhos foram preparados para essas plataformas.
+
+## Ally Attack Protection — implementação atual
+
+Foi adicionada proteção independente dos modos visuais e do Hold to Reveal, mantendo Minecraft 1.20.1, Java 17, versão 1.0.0 e as dependências anteriores. Nenhuma release foi publicada; o envio Git é feito separadamente por solicitação do proprietário, sem automação de publicação.
+
+### Arquitetura e integração
+
+| Componente novo | Responsabilidade |
+|---|---|
+| `combat/AttackProtectionMode` | NORMAL, BLOCK e PASSTHROUGH |
+| `combat/CombatRules` | Decisão de proteger somente CONFIRMED, predicado que preserva os filtros vanilla e orçamento de alcance/obstáculos testável |
+| `combat/ProtectionSuspensionManager` | Estado temporário por mundo/perfil, com exigência de soltura após mudança de contexto |
+| `combat/CombatTargeting` | Raycast vanilla de blocos e entidades na mira, conferência da seleção original e filtragem de aliados |
+| `combat/CombatProtectionManager` | Consulta ao cache/UUID/exceções, integração com controles e escolha entre ataque original e bloqueio |
+| `mixin/CombatAttackMixin` | Interceptação exclusiva da chamada de ataque de entidade dentro de `doAttack()Z` |
+
+Classes existentes modificadas: `HideClanBySemiClient`, `ModConfig`, `ConfigValidator`, `KeybindManager`, `HideClanBySemiScreen`, `HideClanBySemiHud`, `NotificationManager` e `DiagnosticManager`. Também foram atualizados a lista de Mixins, os dois recursos de idioma e o teste de empacotamento, que agora exige o novo Mixin sem deixar de exigir os seis originais.
+
+`MinecraftClient.doAttack()Z`, a chamada concreta a `ClientPlayerInteractionManager.attackEntity(PlayerEntity,Entity)` e os algoritmos de `GameRenderer.updateTargetedEntity`/`ProjectileUtil.raycast` foram lidos nas fontes mapeadas de 1.20.1 antes da implementação. Os gates vanilla de cooldown, montaria e item permanecem antes do ponto interceptado. O caminho de blocos, a interação com botão direito, a mira persistente e o método de uso de itens não são interceptados.
+
+- NORMAL/desativado encaminha a chamada original, sem raycast adicional.
+- BLOCK não encaminha ataques primários contra CONFIRMED; não tenta outro alvo.
+- PASSTHROUGH só refaz a seleção quando o alvo original é CONFIRMED. Usa a mesma direção, filtros vanilla de entidades, bounding boxes/margem originais e limite do primeiro bloco. A sobrevivência continua limitada à interseção de 3 blocos; segmentos/limites criativos preservam as regras vanilla. O broad phase expandido é uma consulta vanilla, sem mutação de hitboxes.
+- Não há alvo permitido, câmera diferente do jogador, alcance não suportado, divergência do alvo original ou exceção de raycast: usa BLOCK. Uma falha excepcional gera um único aviso local, evitando logs por clique.
+- Exceções, UNKNOWN, PROBABLE e conflitos de identificação seguem o caminho original. A proteção usa CONFIRMED mesmo quando o limiar visual aceita PROBABLE.
+- A tecla de suspensão é o sétimo atalho nativo, inicialmente sem atribuição; a opção começa desligada. Menu/foco/mundo/perfil/toggle visual cancelam o estado e exigem uma nova pressão após soltura. O estado é consultado também no ataque, sem depender de um evento isolado.
+- A nova seção `combat` pertence a cada perfil, participa de importação/exportação/duplicação e recebe padrões seguros quando ausente/nula/inválida. O formato v1 foi mantido. Os seis atalhos legados continuam migrando sem indexar o novo atalho como uma ação antiga.
+- A nona aba preserva cores e componentes, com navegação paginada/rolável em alturas pequenas. Há modo, ativação, notificações, som, HUD, suspensão, acesso a perfis e reset confirmado. O indicador da HUD usa OFF/BLOCK/PASSTHROUGH/suspensão. Notificações e som são limitados a um por segundo por evento.
+
+H continua controlando a parte visual; a proteção possui seu próprio ON/OFF. É possível proteger com a visualização desligada, ocultar sem proteger e utilizar ambas. O reset temporário ao alternar H não muda permanentemente a configuração de proteção.
+
+### Limites da proteção
+
+Somente o alvo primário de ataque corpo a corpo no fluxo vanilla é protegido. Não se impede varredura da espada, dano de área, projéteis, explosões ou cálculos do servidor. A animação vanilla do braço pode continuar quando o ataque direto foi bloqueado. Ataques permitidos continuam usando uma única chamada ao método original; não há temporizador, geração de cliques, alteração de cooldown, construção/reescrita de pacotes ou mudança da autoridade do servidor.
+
+O destaque e alvo persistente da mira não são substituídos; PASSTHROUGH seleciona o destino apenas para o ataque em curso. Mods que alterem câmera, seleção de entidades ou o mesmo ponto de ataque podem causar fallback ou conflito de Mixins. Esses mods, Sodium, Iris, Lithium e Mod Menu não foram testados. O recurso só deve ser usado onde as regras do servidor permitirem; não há bypass de restrições ou anticheats.
+
+### Cobertura automatizada nova
+
+As 66 novas execuções incluem os três modos, aliados/inimigos/desconhecidos/prováveis/exceções, conflito produzido pelo detector real, UUID manual, independência dos quatro modos visuais e três de revelação, suspensão e restauração, mudança de modo durante suspensão, foco/menu/mundo/perfil/reset, configurações antigas, validação, persistência, perfis por servidor, importação/exportação, tradução de todos os controles, ausência/múltiplos alvos, filtros vanilla, limites de sobrevivência/criativo, obstáculos e entradas inválidas.
+
+Os testes geométricos usam o `Box.raycast` do Minecraft e as regras de orçamento realmente utilizadas pelo runtime. Não simulam um World multiplayer nem provam comportamento gráfico/autoridade de servidor. A integração de `ProjectileUtil.raycast` com jogadores reais exige o roteiro manual abaixo.
+
+### Cenários de combate para validação manual
+
+**Checks reais desta atualização:** `runClient` iniciou Minecraft 1.20.1 e o novo Mixin sem erro observado. Foi criado um mundo local privado no modo criativo. O atalho H alternou a visualização ON/OFF e foi restaurado para OFF. O comando client-side `/hideclanbysemi` abriu a GUI em inglês; os nove botões de abas estavam visíveis na resolução da janela de teste (856×512, incluindo borda). A aba Combat Protection abriu; foram acionados o botão de ativação, o seletor NORMAL → BLOCK, a rolagem e o indicador da HUD. Ao fechar a GUI, foi observado `HideClanBySemi | OFF` junto de `Combat Protection: BLOCK`. Isso comprova esses controles e a independência do estado exibido, não o bloqueio de dano contra jogadores reais.
+
+O acionamento de Right Shift pela ferramenta não abriu a tela; não foi concluído se houve limitação na injeção da tecla modificadora direita. A abertura pelo comando funcionou. Nenhum remapeamento foi feito. Não foram acionados ataques contra aliados/inimigos, nem validados visualmente PASSTHROUGH, suspensão mantida, português, som, perfis por servidor ou resoluções pequenas. O proprietário solicitou interromper os testes manuais e manter o Minecraft aberto; os cenários abaixo ficam a cargo do teste manual posterior. Os dados desse mundo e suas preferências estão em `run/` e não integram o JAR ou o commit.
+
+| Cenário | Resultado esperado | Status funcional em mundo com jogadores |
+|---|---|---|
+| NORMAL e aliado na mira | Ataque original | Não testado |
+| BLOCK e aliado CONFIRMED | Ataque direto bloqueado | Não testado |
+| BLOCK e inimigo/desconhecido | Ataque original | Não testado |
+| PASSTHROUGH e aliado isolado | Não atacar o aliado; fallback BLOCK | Não testado |
+| PASSTHROUGH, aliado e alvo atrás na mira | Primeiro alvo não protegido dentro dos limites | Não testado |
+| Parede entre jogadores | Não selecionar através da parede | Não testado |
+| Inimigo fora do alcance ou fora da mira | Não selecionar | Não testado |
+| Vários aliados na mesma mira | Ignorar somente CONFIRMED; respeitar o próximo alvo vanilla permitido | Não testado |
+| Proteção desativada | Comportamento original | Não testado |
+| Suspensão pressionada/solta | Original enquanto suspenso; proteção restaurada ao soltar | Não testado |
+| Aliado oculto / Hold to Reveal ativo | Proteção independente | Não testado |
+| Exceção ou identificação ambígua | Comportamento original | Não testado |
+| Reconexão, troca de mundo/perfil ou foco | Sem suspensão presa; nova pressão necessária | Não testado |
 
 ## Identidade e dependências efetivas
 
@@ -69,8 +133,9 @@ Os seis arquivos de Mixin anteriores foram preservados no novo pacote:
 - `DispatcherMixin`: sombras e fogo associados à entidade.
 - `DetectionUpdatesMixin`: somente invalidação do cache ao final dos handlers relevantes; não altera pacotes.
 - `PlayerListEntryMixin`: único alvo de Mixin com método alterado por diferença de API, de `getSkinTextures` para `getSkinTexture`.
+- `CombatAttackMixin`, adicionado nesta etapa: redireciona somente a chamada a `ClientPlayerInteractionManager.attackEntity(PlayerEntity, Entity)` dentro de `MinecraftClient.doAttack()Z`, mantendo os checks vanilla anteriores e a continuação do método.
 
-As assinaturas de renderização mantêm os descritores necessários de 1.20.1. A inicialização não exibiu erro de aplicação de Mixin; os caminhos de renderização de jogadores e handlers em mundo conectado ainda não foram exercitados visualmente. Isso é validação parcial da integração, não prova de todas as camadas em combate.
+As assinaturas de renderização mantêm os descritores necessários de 1.20.1. A inicialização e a entrada em mundo local não exibiram erro de aplicação de Mixin; renderização e ataque com múltiplos jogadores ainda não foram exercitados. Isso é validação parcial da integração, não prova de todas as camadas em combate.
 
 ## Renomeação e inventário de arquivos
 
@@ -98,6 +163,7 @@ Inventário dos arquivos de produção atuais, relativo a `src/main/java/dev/hid
 | Pacote | Classes/arquivos |
 |---|---|
 | `client` | HideClanBySemiClient |
+| `combat` | AttackProtectionMode, CombatRules, ProtectionSuspensionManager, CombatTargeting, CombatProtectionManager |
 | `command` | ClientCommands |
 | `config` | ConfigManager, ConfigValidator, ModConfig, **LegacyConfigMigration** |
 | `detection` | ClanDetectionManager, DetectionCache, DetectionConfidence, DetectionEngine, DetectionResult, ManualAllyManager, PlayerSnapshot |
@@ -107,7 +173,7 @@ Inventário dos arquivos de produção atuais, relativo a `src/main/java/dev/hid
 | `gui.screen` | DiagnosticScreen, HideClanBySemiScreen, HudEditorScreen, PanelScreen, PlayerManagementScreen |
 | `hud` | HideClanBySemiHud |
 | `keybind` | KeybindManager, **LegacyKeybindings** |
-| `mixin` | DetectionUpdatesMixin, DispatcherMixin, HeldItemMixin, LivingRendererMixin, PlayerListEntryMixin, PlayerRendererMixin |
+| `mixin` | DetectionUpdatesMixin, DispatcherMixin, HeldItemMixin, LivingRendererMixin, PlayerListEntryMixin, PlayerRendererMixin, CombatAttackMixin |
 | `notification` | NotificationManager |
 | `profile` | ProfileManager |
 | `rendering` | AlphaVertexConsumer, RenderManager, RenderMode, TransparentProvider, VisibilityController |
@@ -138,7 +204,7 @@ Os atalhos são tratados separadamente, usando `options.txt`. Entradas novas ven
 
 ## Testes automatizados e compilação
 
-Comando executado no Windows com JDK 17:
+A referência inicial foi validada por `test` antes das alterações. A atualização passou por `test build` e pelo build final incremental com JDK 17, preservando o Minecraft aberto conforme solicitado. O comando completo de reprodução é:
 
 ```bat
 gradlew.bat clean test build --console=plain
@@ -153,11 +219,14 @@ Resultado: **BUILD SUCCESSFUL**. Compilação Java, recursos, testes, access wid
 | VisibilityTest, preservada | 27 | 27 | 0 | 0 |
 | LegacyMigrationTest, nova | 19 | 19 | 0 | 0 |
 | IdentityResourcesTest, nova | 9 | 9 | 0 | 0 |
-| **Total** | **120** | **120** | **0** | **0** |
+| CombatProtectionTest, nova | 32 | 32 | 0 | 0 |
+| ProtectionSuspensionTest, nova | 12 | 12 | 0 | 0 |
+| CombatRaycastTest, nova | 22 | 22 | 0 | 0 |
+| **Total** | **186** | **186** | **0** | **0** |
 
-**92 originais + 28 novos = 120 execuções.** Casos parametrizados contam individualmente. Nenhum teste original foi removido, desabilitado ou teve seu comportamento esperado relaxado.
+**92 originais + 28 da migração + 66 de proteção de combate = 186 execuções.** Casos parametrizados contam individualmente. Nenhum teste original foi removido, desabilitado ou teve seu comportamento esperado relaxado.
 
-Os novos testes cobrem: ausência de legado; cópia integral das seções; preservação de bytes/UUIDs/perfis/associações; prioridade de diretório novo vazio, preenchido ou arquivo; não repetição; JSON e índice corrompidos; arquivos auxiliares; origem inválida; falha sem árvore parcial; seis atalhos antigos; backup nativo; prioridade individual de teclas novas; mouse; tecla sem atribuição; linhas inválidas; backup existente; metadados, entrypoint, seis Mixins, recursos, paridade de traduções, oito abas e modos, novos IDs e ausência do namespace antigo.
+Os novos testes cobrem: ausência de legado; cópia integral das seções; preservação de bytes/UUIDs/perfis/associações; prioridade de diretório novo vazio, preenchido ou arquivo; não repetição; JSON e índice corrompidos; arquivos auxiliares; origem inválida; falha sem árvore parcial; seis atalhos antigos; backup nativo; prioridade individual de teclas novas; mouse; tecla sem atribuição; linhas inválidas; backup existente; metadados, entrypoint, sete Mixins (incluindo os seis originais), recursos, paridade de traduções, oito abas originais e modos, além da nona aba de combate em teste adicional, novos IDs e ausência do namespace antigo.
 
 Os testes antigos continuam cobrindo formatos/normalização/ranks, estratégia/confiança/conflitos, UUIDs/exceções, cache, persistência/perfis/validação, ativação, prioridades, distância/proximidade, revelação, soltura, perda de foco, menus, desativação, desconexão e troca de mundo na lógica desacoplada. Esses resultados não equivalem a simulação de combate ou validação gráfica.
 
@@ -175,7 +244,7 @@ Foi executado `gradlew.bat runClient`. O log registrou:
 
 Não foram observados erros de Mixin, dependência incompatível, namespace do mod ausente ou crash durante essa inicialização. Houve avisos de sons vanilla de goat horn ausentes e sampler `Sampler2` do shader vanilla `rendertype_entity_translucent_emissive`; esses avisos também haviam aparecido na referência anterior. Não são tratados como prova de correção de transparência ou feedback sonoro.
 
-A ferramenta recusou controlar a janela Java com **`Computer Use was not approved to use java`**. Não houve interação com a GUI ou entrada em um mundo por automação. O cliente de desenvolvimento foi encerrado pela interrupção da sessão de teste; não é declarado um encerramento normal com resultado zero de `runClient`. O resultado comprovado é a inicialização observada, não a aprovação de um roteiro funcional completo.
+Na migração anterior a ferramenta recusou controlar a janela Java com **`Computer Use was not approved to use java`**; naquela etapa houve somente observação da inicialização. Nesta atualização o controle ficou disponível e foram realizados os checks locais descritos abaixo. Por solicitação do proprietário, os testes manuais foram encerrados e o cliente de desenvolvimento permaneceu aberto. Não é declarado encerramento normal de `runClient`, nem validação completa de combate multiplayer.
 
 ## Matriz de validação
 
@@ -190,18 +259,18 @@ A ferramenta recusou controlar a janela Java com **`Computer Use was not approve
 | Alfa, buffers e camadas seletivas | Parcialmente validado | Provider preservado e APIs/Mixins verificados | Sem screenshots, teste de shader ou múltiplos jogadores |
 | Distância/proximidade | Parcialmente validado | Regras e fronteiras em testes | Medição visual em mundo pendente |
 | Hold to Reveal e restauração | Parcialmente validado | Testes de prioridade e máquina de estados | Segurar/soltar no combate, foco e mouse reais pendentes |
-| GUI com oito abas/identidade | Parcialmente validado | Código preservado e recursos testados | Abertura, navegação, layout e escala não inspecionados na janela |
+| GUI com nove abas/identidade | Parcialmente validado | Inspeção real em inglês, abertura por comando e clique na nova aba | Nove botões visíveis; escalas/resoluções adicionais e português em jogo pendentes |
 | Pesquisa/filtros/seleção múltipla | Não testado | Implementação preservada e compilada | Interação real pendente |
 | Skins locais | Parcialmente validado | API/Mixin adaptados e verificados | Cabeças renderizadas sem novas requisições precisam de inspeção |
 | Atalhos nativos e migração | Parcialmente validado | 19 testes de migração incluem casos nativos; código de registro preservado | Aplicação e conflitos reais na GUI pendentes |
 | Configuração/perfis v1 | Aprovado | Testes de persistência/perfis/migração | Fluxo GUI e troca real entre servidores pendentes |
 | Migração de configuração antiga | Aprovado | Testes de dados/falhas e caso real de dois arquivos com comparação de bytes | Novos diretórios sempre prevalecem, sem mesclagem |
-| HUD e editor | Não testado | Implementação preservada e compilada | Arraste/aparência/escala no jogo pendentes |
+| HUD e editor | Parcialmente validado | HUD real e indicador BLOCK observados com visual OFF | Editor, outros estados e escalas pendentes |
 | Notificações e som de eventos | Não testado | Implementação preservada; engine de áudio iniciou | Eventos específicos não acionados |
-| Comandos e alias antigo | Parcialmente validado | Registro compilado; árvore e argumentos preservados | Execução na sessão de jogo pendente |
+| Comandos e alias antigo | Parcialmente validado | `/hideclanbysemi` abriu a GUI no mundo local | Demais comandos e alias pendentes |
 | Diagnóstico/área de transferência | Não testado | Implementação preservada e compilada | Fluxo real e conteúdo copiado pendentes |
 | Traduções PT-BR/EN-US | Parcialmente validado | Paridade de chaves e ausência de valores vazios testadas | Renderização/leitura no jogo pendentes |
-| Inicialização do cliente | Aprovado | Log real e inventário da janela | Não houve entrada em mundo |
+| Inicialização do cliente | Aprovado | Log real, janela e entrada em mundo local | Sem teste multiplayer |
 | Linux/macOS | Não testado | Inspeção de scripts, LF/CRLF e caminhos portáveis | Build real nesses sistemas pendente |
 | Desempenho com muitos jogadores | Não testado | Preservação das estratégias de cache | Nenhum benchmark de CPU/RAM/FPS realizado |
 | Sodium/Iris/Lithium/Mod Menu | Não testado | Nenhum desses mods instalado no teste | Sem dependência ou compatibilidade confirmada |
@@ -217,10 +286,10 @@ A ferramenta recusou controlar a janela Java com **`Computer Use was not approve
 | Transparência | Provider com limites de pipelines | Mesmo provider e alfa configurável | Preservada, não convertida em ocultação; validação visual pendente |
 | FULL/TRANSPARENT/NAMETAG_ONLY | Implementados | Mesma sobrescrita, tecla mantida e prioridades | Preservados; lógica aprovada, interação real pendente |
 | Distância e proximidade | Implementadas | Mesmas fronteiras e prioridades | Preservadas; lógica aprovada |
-| GUI/abas/listas/seleção | Implementadas | Mesmo layout/cores/componentes; nome novo e assinatura de rolagem adaptada | Preservados; GUI não inspecionada |
+| GUI/abas/listas/seleção | Implementadas | Mesmo layout/cores/componentes; nona aba e rolagem adaptada | Nova aba inspecionada em inglês; demais fluxos pendentes |
 | Cabeças locais | Cache de SkinTextures | Cache de Identifier observado no getter vanilla | Adaptado sem adicionar requisições |
 | Atalhos, conflitos e mouse | Sistema nativo | Mesmos recursos, IDs novos e leitura dos antigos | Preservados/adaptados; interação real pendente |
-| HUD, som e notificações | Implementados | Mesmos controles, mensagens com novo nome | Preservados; aparência/eventos pendentes |
+| HUD, som e notificações | Implementados | Controles preservados e indicador de combate adicionado | HUD BLOCK observado; eventos restantes pendentes |
 | Perfis/importação/exportação | Implementados em JSON v1 | Mesmo formato e fluxos; migração segura anterior ao carregamento | Preservados e testados na lógica |
 | Comandos | `/hideclanlula` | `/hideclanbysemi` e alias antigo | Preservados/adaptados; execução em jogo pendente |
 | Diagnóstico/traduções | Implementados | Nome/versão atuais, PT-BR e EN-US preservados | Recursos testados; uso visual pendente |
@@ -231,8 +300,8 @@ A ferramenta recusou controlar a janela Java com **`Computer Use was not approve
 | Propriedade | Resultado verificado |
 |---|---|
 | Arquivo | `build/libs/HideClanBySemi-1.0.0-mc1.20.1.jar` |
-| Tamanho | **125151 bytes** |
-| SHA-256 | `3500947f8f996c2632d62f57732c53d2951f2f68902e7812347ce3dfe10b7d59` |
+| Tamanho | **141859 bytes** |
+| SHA-256 | `cd1e126de0f5d582cc1e5ee45304d966f4ec418cfe2391f977ddf9ff6d4281dd` |
 | Arquivo de checksum | `build/libs/HideClanBySemi-1.0.0-mc1.20.1.jar.sha256` |
 | Nome interno / ID / versão | HideClanBySemi / hideclanbysemi / 1.0.0 |
 | Minecraft / ambiente internos | 1.20.1 / client |
@@ -241,7 +310,7 @@ A ferramenta recusou controlar a janela Java com **`Computer Use was not approve
 | Mixins/refmap | `hideclanbysemi.mixins.json` e `HideClanBySemi-refmap.json`, ambos presentes |
 | Access widener | `hideclanbysemi.accesswidener`, namespace final intermediary |
 | Traduções | `assets/hideclanbysemi/lang/en_us.json` e `pt_br.json`, presentes |
-| Leitura de integridade | 65 entradas de arquivo lidas integralmente, sem erro de descompressão |
+| Leitura de integridade | 74 entradas de arquivo lidas integralmente, sem erro de descompressão |
 | Conteúdo pessoal/obsoleto | Zero caminhos de configuração/opções/logs pessoais, testes, assets antigos ou classes do pacote antigo |
 
 O hash calculado foi comparado com o arquivo gerado pelo build e coincidiu. O JAR de fontes tem sufixo `-sources.jar` e não é o distribuível. Não foram expostos caminhos pessoais na documentação pública, nem encontradas credenciais no código e nos arquivos de build inspecionados.
@@ -258,7 +327,7 @@ O hash calculado foi comparado com o arquivo gerado pelo build e coincidiu. O JA
 ## Roteiro manual pendente
 
 1. Iniciar Fabric 1.20.1 com as versões indicadas e somente o mod/API. Entrar em mundo local e depois em servidor privado permitido.
-2. Abrir a GUI com Right Shift; navegar pelas oito abas, rolar, editar campos, sliders e botões. Repetir em resoluções/escalas diferentes, PT-BR e EN-US.
+2. Abrir a GUI com Right Shift; navegar pelas nove abas, rolar, editar campos, sliders e botões. Repetir em resoluções/escalas diferentes, PT-BR e EN-US.
 3. Cadastrar jogadores reais: aliado manual, exceção e desconhecido. Conferir UUID, seleção múltipla, pesquisa/filtros/ordenação e razões no diagnóstico.
 4. Testar scoreboard/TAB/nametags de servidores reais, ranks ignorados, tag manual, ambiguidades e confiança. Confirmar que desconhecidos/adversários permanecem visíveis.
 5. Conferir NORMAL/HIDDEN/TRANSPARENT/CUSTOM com modelo, skin, armaduras/cabeça, itens, escudos, capa, elytra, nametag, sombra, flechas, fogo e outras camadas suportadas.

@@ -7,7 +7,7 @@
 ![Fabric](https://img.shields.io/badge/loader-Fabric-ccaa88)
 ![Java 17](https://img.shields.io/badge/Java-17-orange)
 
-**Control the visibility of allies and reduce visual clutter during clan battles.** HideClanBySemi is a client-side Fabric mod for Minecraft Java Edition **1.20.1**, version **1.0.0**. It combines conservative ally detection, manual lists, four render modes, and configurable Hold to Reveal.
+**Control the visibility of allies and reduce visual clutter during clan battles.** HideClanBySemi is a client-side Fabric mod for Minecraft Java Edition **1.20.1**, version **1.0.0**. It combines conservative ally detection, manual lists, four render modes, configurable Hold to Reveal, and optional ally attack protection.
 
 The mod does not need server installation or a clan plugin. It changes local rendering without removing entities, changing hitboxes/collisions, modifying network packets, automating combat, or adding telemetry or remote services. Use it only where server rules permit it.
 
@@ -89,7 +89,7 @@ If migration fails, close the game, inspect `logs/latest.log`, and keep backups 
 
 The mod starts **disabled**, in **HIDDEN** mode. Auto-enable on connection is off by default. Use a private test world/server with a teammate before a battle.
 
-1. Press **Right Shift** in a world. The dark interface retains the original layout, accent colors, eight tabs, scrollable panels, sliders, fields, tooltips, and status buttons.
+1. Press **Right Shift** in a world. The dark interface retains the original layout, accent colors, nine tabs, scrollable panels, sliders, fields, tooltips, and status buttons.
 2. Under **Detection**, review the enabled sources. For conservative automatic matching, enter your clan's actual identifier in **Own clan manual tag**. If evidence is insufficient, use manual allies.
 3. Under **Players → Manage players and lists**, enter a real nickname and choose **Add nickname as ally**, or select online players and choose **Add selected allies**. Search, filters, sorting, and multiple selection are supported. Offline entries remain manageable at the bottom of the list.
 4. Use **Never hide selected** or **Never hide this nickname** for exceptions. Exceptions override every automatic and manual ally rule.
@@ -109,7 +109,8 @@ Changes save automatically. Scroll the main panel for additional options. Hover 
 | Players | Online list, locally observed heads, search, filters, sorting, multiple selection, saved allies/exceptions |
 | Visual | CUSTOM elements, optional HUD, colors, scale, opacity, position, drag editor |
 | Hold to reveal | Enable, reveal modes, opacity, binding, HUD indicator, sound, reset |
-| Keybindings | Six native bindings, removal, mouse input, conflict warnings, defaults |
+| Combat Protection | NORMAL/BLOCK/PASSTHROUGH, suspension, notifications, sound, HUD, profiles, defaults |
+| Keybindings | Seven native bindings, removal, mouse input, conflict warnings, defaults |
 | Profiles | Create, select, rename, duplicate, delete, server associations, JSON import/export |
 | Advanced | Update interval, notification events/channel, sound, connection behavior, diagnostic mode, cache, animation, spectator behavior, reset |
 
@@ -130,6 +131,46 @@ The default threshold is **CONFIRMED**. TAB, nametags, and team decorations may 
 STRICT ignores team-only evidence. BALANCED accepts the delimited formats above. PERMISSIVE also recognizes a plain prefix such as `ABC Player`, with the same confidence and conflict safeguards. Common ranks/VIP/staff tags are ignored by default, case-insensitively even with case-sensitive clan comparisons. Customize ignored tags and affixes using comma-separated lists.
 
 Custom regex uses capture group 1 for the tag, compiled once per detection update. For stability, only a restricted Java-regex subset is accepted: **no repetition, alternation, lookarounds, or backreferences**. Example: `<([A-Z][A-Z][A-Z])>`. Invalid expressions show a warning and are not executed. Text input is bounded. If a server exposes no useful clan information, manual allies are the fallback; the mod does not invent affiliations.
+
+## Ally Attack Protection
+
+The ninth tab, **Combat Protection**, adds optional protection for the direct target of manual melee attacks. It has its own enable switch: keep allies visible and protected, hide them without protection, use both features, or disable both. **H and the General switch control visual rendering; disable protection in its own tab.** Hold to Reveal does not change combat protection.
+
+| Mode | Behavior |
+|---|---|
+| NORMAL | Original behavior, even if the protection switch is enabled. No attack target filtering or blocking |
+| BLOCK | Does not execute the direct attack against a CONFIRMED ally. Does not choose another target |
+| PASSTHROUGH | When the original target is a CONFIRMED ally, repeats selection for that attack only, skipping confirmed allies. Allows the first unprotected entity on the same aim ray, before any block and within vanilla reach |
+
+Classification reuses the current UUID cache, including tags, teams, TAB, nametags, regex, and manual allies. **Only CONFIRMED is protected**, even if the visual threshold accepts PROBABLE. Probable, unknown, ambiguous, and exception players keep original behavior; PASSTHROUGH does not skip exceptions.
+
+To configure:
+
+1. Open **Combat Protection**, enable **Enable ally attack protection**, and choose BLOCK or PASSTHROUGH.
+2. Optionally enable notifications, sound, and **Show protection HUD indicator**. All start off; notices and sounds are limited to one per second per event. Visual notifications also respect the global setting and channel.
+3. To use **Hold to Disable Protection**, enable it and assign a key or mouse button. It is disabled and unbound by default.
+4. Hold the key to suspend protection only; release to restore the current configured protection mode. Changing the mode during suspension preserves the new choice. This key is independent of Left Alt reveal.
+5. Menus/chat, focus loss, disconnect, world/profile changes, or toggling visual activation cancel suspension. If the key is still held, release it and press again to suspend in the new context.
+6. Use **Configure per server → Profiles** to create/duplicate and associate profiles. Each profile owns protection state, mode, notices, sound, indicator, and suspension option; the physical binding remains global in Minecraft's native controls.
+7. **Restore combat protection and key defaults?** asks for confirmation and restores disabled protection, NORMAL mode, disabled suspension/feedback/HUD, and an unbound key.
+
+The existing HUD shows **OFF**, **BLOCK**, **PASSTHROUGH**, or **TEMPORARILY DISABLED**. OFF also represents NORMAL mode. HUD filters still apply; “only when active” considers either visual rendering or enabled protection. Diagnostics include the combat mode and suspension state.
+
+### Reach, obstacles, and limits
+
+PASSTHROUGH uses the 1.20.1 block raycast and `ProjectileUtil.raycast`, with the same aim direction and vanilla entity predicates/selection bounding boxes. The expanded search volume is vanilla broad phase, **not hitbox expansion**. The first block caps selection, and survival entity range stays at 3 blocks measured to the vanilla intersection. Creative keeps vanilla segment and block-distance limits without adding reach.
+
+Original selection is checked before filtering. A camera other than the local player, unsupported reach, an original target that does not match the checked selection, a raycast failure, or no permitted target produces **BLOCK**, without selecting an alternative through another method. The first exceptional targeting failure is logged once; blocked notices remain throttled.
+
+Filtering occurs only at Minecraft's manual attack invocation. **Persistent crosshair highlighting/targeting, item use, and block interactions are not replaced**. A blocked attack can still show the vanilla arm swing. Allowed attacks pass once through the original method; no generated clicks, periodic attacks, cooldown changes, or custom packets are introduced.
+
+This protects the **primary melee target only**. It does not prevent server-calculated sword sweep damage, explosions, area damage, or projectiles. It does not protect custom attack paths in other mods that bypass the intercepted flow. The server still decides whether to accept the attack; universal multiplayer compatibility is not guaranteed. Use BLOCK if server rules do not permit PASSTHROUGH.
+
+Sodium, Iris, Lithium, Mod Menu, and camera/entity-picking/combat mods **have not been tested** with this feature. Mods replacing the same attack call can conflict with the Mixin; switching the option off does not unload an already-applied Mixin. No restriction or anticheat bypass is implemented.
+
+Older settings remain valid: an absent/invalid added `combat` section receives safe defaults, retaining format v1 and mod version 1.0.0. Import, export, duplication, and server profile selection automatically include the section.
+
+**Troubleshooting:** if attacks are not blocked, check BLOCK/PASSTHROUGH, enabled protection, CONFIRMED status, exceptions, and suspension. If PASSTHROUGH only blocks, check reach, walls, camera/picking mods, and whether an unprotected entity is exactly on the aim ray. If the indicator is missing, check the main HUD, F1, and filters. Release and press the suspension key again after focus/profile/world changes.
 
 ## Render modes and distance
 
@@ -167,13 +208,14 @@ Current registered key state is checked, with additional native polling to guard
 | Key | Action |
 |---|---|
 | Right Shift | Open GUI |
-| H | Toggle the mod |
+| H | Toggle visual rendering |
 | J | Cycle main render mode |
 | Left Alt, hold | Temporarily reveal allies |
 | Unassigned | Refresh detection |
 | Unassigned | Toggle HUD |
+| Unassigned, hold | Temporarily disable combat protection (optional) |
 
-All six are configurable. Use **Keybindings** or Minecraft **Options → Controls → HideClanBySemi** to change them. Clear or remap conflicting keys in either mod's controls; a warning does not resolve a conflict automatically. Native `options.txt` remains the authoritative keybinding store.
+All seven are configurable. Use **Keybindings** or Minecraft **Options → Controls → HideClanBySemi** to change them. Clear or remap conflicting keys in either mod's controls; a warning does not resolve a conflict automatically. Native `options.txt` remains the authoritative keybinding store.
 
 ## HUD and local feedback
 
@@ -198,7 +240,7 @@ config/hideclanbysemi/
 └── import.json                   # supplied by the user for Import
 ```
 
-Each profile owns detection, lists, render, distance, reveal, HUD, notifications, and advanced preferences. Server association uses the exact lowercase connection address, including a port if present. `singleplayer` represents local worlds. Associations are applied on connection, not every dimension change.
+Each profile owns detection, lists, render, distance, reveal, combat protection, HUD, notifications, and advanced preferences. Server association uses the exact lowercase connection address, including a port if present. `singleplayer` represents local worlds. Associations are applied on connection, not every dimension change.
 
 **Export to config/hideclanbysemi/export.json** writes the current profile. Back up an earlier export before exporting again. To import an exported configuration, place it at `config/hideclanbysemi/import.json` and select the Import action; it creates a new profile. There is no external file picker. The default profile is protected from deletion. Configure through the GUI rather than editing JSON.
 
@@ -315,7 +357,7 @@ The build produces:
 - **Development JARs:** may appear in build subdirectories; do not distribute them as the release.
 - **JUnit HTML report:** `build/reports/tests/test/index.html`.
 
-`dev.hideclanbysemi` contains `client`, `config`, `profile`, `detection`/`detection.strategy`, `rendering`, `reveal`, `gui.components`/`gui.screen`, `hud`, `keybind`, `command`, `notification`, `diagnostic`, `mixin`, and `util`. Business rules remain separate from Minecraft integration. Main settings are in `gradle.properties`; the Gradle project is **HideClanBySemi**. Tests and fixtures are excluded from the installable JAR. The remote repository is [Semi7708s/HideClansBySemi](https://github.com/Semi7708s/HideClansBySemi). No CI, Jenkins, release automation, or publication service is configured.
+`dev.hideclanbysemi` contains `client`, `config`, `profile`, `combat`, `detection`/`detection.strategy`, `rendering`, `reveal`, `gui.components`/`gui.screen`, `hud`, `keybind`, `command`, `notification`, `diagnostic`, `mixin`, and `util`. Business rules remain separate from Minecraft integration. Main settings are in `gradle.properties`; the Gradle project is **HideClanBySemi**. Tests and fixtures are excluded from the installable JAR. The remote repository is [Semi7708s/HideClansBySemi](https://github.com/Semi7708s/HideClansBySemi). No CI, Jenkins, release automation, or publication service is configured.
 
 Official technical references: [Fabric API artifact](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.92.2%2B1.20.1/), [Yarn artifact](https://maven.fabricmc.net/net/fabricmc/yarn/1.20.1%2Bbuild.10/), and [Yarn 1.20.1 method signatures](https://maven.fabricmc.net/docs/yarn-1.20.1%2Bbuild.10/). Actual test results, API changes, and pending checks are in [VALIDATION.md](docs/VALIDATION.md).
 

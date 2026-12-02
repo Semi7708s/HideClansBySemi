@@ -1,5 +1,6 @@
 package dev.hideclanbysemi.config;
 
+import dev.hideclanbysemi.combat.AttackProtectionMode;
 import dev.hideclanbysemi.detection.DetectionConfidence;
 import dev.hideclanbysemi.rendering.RenderMode;
 import dev.hideclanbysemi.reveal.RevealMode;
@@ -18,6 +19,7 @@ public class ModConfig {
   public Hud hud = new Hud();
   public Advanced advanced = new Advanced();
   public Notices notices = new Notices();
+  public Combat combat = new Combat();
   public Map<String, String> allies = new LinkedHashMap<>();
   public Map<String, String> exceptions = new LinkedHashMap<>();
 
@@ -35,6 +37,12 @@ public class ModConfig {
     public String ignoredAffixes = "";
     public String ignoredTags =
         "vip,mvp,admin,administrator,mod,moderator,moderador,staff,owner,dono,helper,ajudante,member,membro,default,player,jogador,premium,elite,legend,master,youtube,yt,twitch,rank";
+  }
+
+  public static class Combat {
+    public boolean enabled = false;
+    public AttackProtectionMode mode = AttackProtectionMode.NORMAL;
+    public boolean notifications = false, sound = false, hud = false, suspendEnabled = false;
   }
 
   public enum Sensitivity {

@@ -21,6 +21,10 @@ public final class DiagnosticManager {
         .append(c.mode)
         .append("\nReveal: ")
         .append(app.revealing());
+    text.append("\nCombat protection: ")
+        .append(app.combat.mode())
+        .append(" | Suspended: ")
+        .append(app.combat.suspended());
     text.append("\nStrategies: scoreboard=")
         .append(c.detection.scoreboard)
         .append(" tab=")

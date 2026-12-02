@@ -11,6 +11,32 @@ import net.minecraft.text.Text;
 public final class NotificationManager {
   private final Map<String, Long> last = new HashMap<>();
 
+  public void combatBlocked() {
+    combatEvent("combatBlocked", "notice.combat_blocked");
+  }
+
+  public void combatToggled(boolean enabled) {
+    combatEvent("combatToggle", enabled ? "notice.combat_on" : "notice.combat_off");
+  }
+
+  private void combatEvent(String event, String translation) {
+    var c = HideClanBySemiClient.config();
+    if (!c.combat.notifications && !c.combat.sound) return;
+    long now = System.currentTimeMillis();
+    if (now - last.getOrDefault(event, 0L) < 1000) return;
+    last.put(event, now);
+    if (c.combat.notifications && c.advanced.notifications) display(c.notices.channel, translation);
+    if (c.combat.sound) sound();
+  }
+
+  private void display(ModConfig.NoticeChannel channel, String translation, Object... args) {
+    var client = MinecraftClient.getInstance();
+    Text message = Text.literal("HideClanBySemi • ").append(Text.translatable(translation, args));
+    if (channel == ModConfig.NoticeChannel.CHAT) client.inGameHud.getChatHud().addMessage(message);
+    if (channel == ModConfig.NoticeChannel.OVERLAY)
+      client.inGameHud.setOverlayMessage(message, false);
+  }
+
   public void emit(String event, String translation, Object... args) {
     var c = HideClanBySemiClient.config();
     var n = c.notices;
@@ -28,12 +54,7 @@ public final class NotificationManager {
     long now = System.currentTimeMillis();
     if (!allowed || !c.advanced.notifications || now - last.getOrDefault(event, 0L) < 750) return;
     last.put(event, now);
-    var client = MinecraftClient.getInstance();
-    Text message = Text.literal("HideClanBySemi • ").append(Text.translatable(translation, args));
-    if (n.channel == ModConfig.NoticeChannel.CHAT)
-      client.inGameHud.getChatHud().addMessage(message);
-    if (n.channel == ModConfig.NoticeChannel.OVERLAY)
-      client.inGameHud.setOverlayMessage(message, false);
+    display(n.channel, translation, args);
     if (c.advanced.sound) sound();
   }
 

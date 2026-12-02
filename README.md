@@ -7,7 +7,7 @@
 ![Fabric](https://img.shields.io/badge/loader-Fabric-ccaa88)
 ![Java 17](https://img.shields.io/badge/Java-17-orange)
 
-**Controle a visibilidade de aliados e reduza a poluição visual durante batalhas de clãs.** HideClanBySemi é um mod Fabric exclusivamente de cliente para Minecraft Java Edition **1.20.1**, versão **1.0.0**. Combina identificação conservadora de aliados, listas manuais, quatro modos de renderização e revelação temporária configurável.
+**Controle a visibilidade de aliados e reduza a poluição visual durante batalhas de clãs.** HideClanBySemi é um mod Fabric exclusivamente de cliente para Minecraft Java Edition **1.20.1**, versão **1.0.0**. Combina identificação conservadora de aliados, listas manuais, quatro modos de renderização, revelação temporária e proteção opcional contra ataques a aliados.
 
 Não exige instalação no servidor nem plugin de clãs. Altera a renderização local sem remover entidades, alterar hitboxes/colisões, modificar pacotes de rede, automatizar combate ou adicionar telemetria e serviços remotos. Utilize somente onde as regras do servidor permitirem.
 
@@ -89,7 +89,7 @@ Se a migração falhar, feche o jogo, consulte `logs/latest.log` e preserve back
 
 O mod inicia **desativado**, no modo **HIDDEN**. A ativação automática ao conectar começa desligada. Utilize um mundo/servidor privado de teste com um companheiro antes de uma batalha.
 
-1. Pressione **Right Shift** dentro de um mundo. A interface escura preserva organização, cores de destaque, oito abas, painéis com rolagem, sliders, campos, tooltips e botões de estado da versão anterior.
+1. Pressione **Right Shift** dentro de um mundo. A interface escura preserva organização, cores de destaque, nove abas, painéis com rolagem, sliders, campos, tooltips e botões de estado da versão anterior.
 2. Em **Detecção**, revise as fontes habilitadas. Para uma correspondência automática conservadora, informe o identificador real do próprio clã em **Tag manual do próprio clã**. Se faltarem evidências, utilize aliados manuais.
 3. Em **Jogadores → Gerenciar jogadores e listas**, informe um nickname real e use **Adicionar nickname como aliado**, ou selecione jogadores online e use **Adicionar selecionados como aliados**. Há pesquisa, filtros, ordenação e seleção múltipla. Os cadastros offline podem ser gerenciados no final da lista.
 4. Use **Nunca ocultar selecionados** ou **Nunca ocultar este nickname** para exceções. Elas prevalecem sobre todas as regras automáticas e os aliados manuais.
@@ -109,7 +109,8 @@ As alterações são salvas automaticamente. Role o painel principal para acessa
 | Jogadores | Lista online, cabeças observadas localmente, pesquisa, filtros, ordenação, seleção múltipla e listas salvas |
 | Visual | Elementos do CUSTOM, HUD opcional, cores, escala, opacidade, posição e editor com arraste |
 | Revelação | Ativação, modos de revelação, opacidade, atalho, indicador na HUD, som e padrões |
-| Atalhos | Seis associações nativas, remoção, mouse, conflitos e padrões |
+| Proteção de combate | NORMAL/BLOCK/PASSTHROUGH, suspensão, notificações, som, HUD, perfis e padrões |
+| Atalhos | Sete associações nativas, remoção, mouse, conflitos e padrões |
 | Perfis | Criar, selecionar, renomear, duplicar, excluir, associar a servidores e importar/exportar JSON |
 | Avançado | Intervalo, eventos/canal de notificação, som, conexão, diagnóstico, cache, animação, espectador e padrões |
 
@@ -130,6 +131,46 @@ O limiar padrão é **CONFIRMED**. TAB, nametags e decorações de equipe podem 
 STRICT ignora evidência baseada somente em equipe. BALANCED reconhece os formatos delimitados. PERMISSIVE também aceita um prefixo simples, como `ABC Jogador`, mantendo as mesmas proteções de confiança e conflito. Tags comuns de rank/VIP/equipe administrativa são ignoradas por padrão, sem diferenciar maiúsculas mesmo quando a comparação de clãs diferencia. Personalize tags e prefixos/sufixos ignorados com listas separadas por vírgulas.
 
 A regex personalizada usa o grupo de captura 1 para a tag e é compilada uma vez por atualização. Por estabilidade, aceita um subconjunto restrito de regex Java: **sem repetição, alternativas, lookarounds ou referências a grupos**. Exemplo: `<([A-Z][A-Z][A-Z])>`. Expressões inválidas exibem aviso e não são executadas. O texto analisado possui limite. Se o servidor não expuser informação útil de clã, use aliados manuais; o mod não inventa associações.
+
+## Ally Attack Protection — proteção de combate
+
+A nona aba, **Proteção de combate**, adiciona proteção opcional ao alvo direto de ataques corpo a corpo manuais. Ela possui ativação própria: é possível manter aliados visíveis e protegidos, ocultá-los sem proteção, usar ambos ou desligar ambos. **H e o botão Geral controlam a parte visual; para desligar a proteção, use a própria aba.** A revelação temporária não muda a proteção.
+
+| Modo | Comportamento |
+|---|---|
+| NORMAL | Comportamento original, mesmo com a opção de proteção habilitada. Não filtra nem bloqueia o alvo |
+| BLOCK | Não executa o ataque direto contra um aliado CONFIRMED. Não escolhe outro alvo |
+| PASSTHROUGH | Quando o alvo original é um aliado CONFIRMED, refaz a seleção somente para aquele ataque, ignorando aliados confirmados. Permite atingir a primeira entidade não protegida na mesma mira, antes de qualquer bloco e dentro do alcance vanilla |
+
+A classificação reutiliza o cache atual por UUID, incluindo tags, equipes, TAB, nametags, regex e aliados manuais. **Somente CONFIRMED é protegido**, mesmo que o limiar visual aceite PROBABLE. Prováveis, desconhecidos, identificação ambígua e exceções mantêm o comportamento original; exceções não são ignoradas pelo PASSTHROUGH.
+
+Para configurar:
+
+1. Abra **Proteção de combate**, ative **Ativar proteção contra ataques** e escolha BLOCK ou PASSTHROUGH.
+2. Se desejar, habilite notificações, som e **Exibir indicador na HUD**. Todos começam desligados; os avisos e sons são limitados a um por segundo por evento. Notificações visuais também respeitam a configuração global e o canal escolhido.
+3. Para usar **Suspensão temporária (manter tecla)**, habilite a opção e atribua uma tecla ou botão do mouse. Por padrão, a função está desativada e o atalho não possui atribuição.
+4. Mantenha a tecla para suspender apenas a proteção; solte para restaurar o modo principal de proteção atual. Alterar o modo durante a suspensão não perde a nova configuração. Essa tecla é independente do Left Alt de revelação.
+5. Abrir menus/chat, perder foco, desconectar, mudar de mundo/perfil ou alternar a ativação visual cancela a suspensão. Se a tecla ainda estiver pressionada, solte e pressione novamente para suspender no novo contexto.
+6. Use **Configurar por servidor → Perfis** para criar/duplicar e associar perfis. Cada perfil possui seu próprio estado, modo, notificações, som, indicador e opção de suspensão; a tecla física continua global, no sistema nativo do Minecraft.
+7. **Restaurar proteção e atalho padrão?** solicita confirmação e restaura proteção desligada, modo NORMAL, suspensão/feedback/HUD desligados e atalho sem atribuição.
+
+O indicador usa a HUD existente e mostra **OFF**, **BLOCK**, **PASSTHROUGH** ou **TEMPORARIAMENTE DESATIVADA**. OFF também representa o modo NORMAL. Os filtros da HUD continuam valendo; “somente quando ativo” considera a parte visual ou a proteção habilitada. O diagnóstico inclui o modo de combate e o estado de suspensão.
+
+### Alcance, obstáculos e limites
+
+PASSTHROUGH utiliza o raycast de blocos e `ProjectileUtil.raycast` da versão 1.20.1, com a mesma direção e os mesmos filtros/bounding boxes de seleção vanilla. O volume ampliado de busca é o broad phase vanilla, **não uma expansão das hitboxes**. A distância do primeiro bloco limita a escolha, e o limite de entidades de sobrevivência continua em 3 blocos, medidos até a interseção vanilla. No criativo, são preservados os limites vanilla de segmento e bloqueio por blocos, sem acrescentar alcance.
+
+A seleção original é conferida antes da filtragem. Se a câmera não for o jogador local, o alcance divergir dos limites suportados, o alvo original não corresponder à seleção conferida, ocorrer falha no raycast ou não houver alvo permitido, o resultado é **BLOCK**, sem escolher um alvo alternativo por outro método. A primeira falha excepcional é registrada uma vez no log; avisos de bloqueio continuam limitados.
+
+A filtragem só ocorre na chamada de ataque manual do Minecraft. **O destaque/alvo persistente da mira, o uso de itens e as interações com blocos não são trocados**. Um ataque bloqueado ainda pode mostrar a animação vanilla do braço. Ataques permitidos passam uma única vez pelo método original; não são criados cliques, ataques periódicos, ajustes de cooldown ou pacotes personalizados.
+
+Isso protege somente o **alvo primário de ataques corpo a corpo**. Não impede dano de varredura da espada calculado no servidor, explosões, dano em área ou projéteis. Não oferece proteção contra caminhos de ataque próprios de outros mods que não usem o fluxo interceptado. O servidor continua decidindo se aceita o ataque; não há garantia universal em multiplayer. Use BLOCK se o PASSTHROUGH não for permitido pelas regras do servidor.
+
+Sodium, Iris, Lithium, Mod Menu e mods que alterem câmera, seleção de entidades ou combate **não foram testados** com essa função. Mods que substituam o mesmo ponto de ataque podem conflitar com o Mixin; desativar a opção não remove um Mixin já carregado. Não há mecanismo para contornar restrições ou anticheats.
+
+Configurações antigas continuam válidas: a seção adicional `combat` usa padrões seguros quando ausente/inválida, mantendo o formato v1 e a versão do mod 1.0.0. Importação, exportação, duplicação e seleção por servidor incluem essa seção automaticamente.
+
+**Problemas comuns:** se não bloquear, confira o modo BLOCK/PASSTHROUGH, a opção habilitada, CONFIRMED, exceções e suspensão. Se PASSTHROUGH apenas bloquear, confira alcance, parede, câmera/mods de seleção e se há uma entidade não protegida na direção exata da mira. Se a HUD não aparecer, confira a HUD principal, F1 e os filtros. Após troca de foco/perfil/mundo, solte e pressione novamente a tecla de suspensão.
 
 ## Modos de renderização e distância
 
@@ -167,13 +208,14 @@ O estado atual da tecla registrada é consultado, com verificação nativa adici
 | Tecla | Funcionalidade |
 |---|---|
 | Right Shift | Abrir interface gráfica |
-| H | Ativar ou desativar o mod |
+| H | Ativar ou desativar a parte visual |
 | J | Alternar modo principal |
 | Left Alt, manter pressionada | Revelar aliados temporariamente |
 | Sem atribuição | Atualizar identificação |
 | Sem atribuição | Alternar HUD |
+| Sem atribuição, manter pressionada | Suspender proteção de combate (opcional) |
 
-Todos os seis atalhos são configuráveis. Use **Atalhos** ou **Opções → Controles → HideClanBySemi** no Minecraft. Remova ou remapeie conflitos nos controles dos mods envolvidos; o aviso não resolve o conflito sozinho. O arquivo nativo `options.txt` continua sendo a fonte principal dos atalhos.
+Todos os sete atalhos são configuráveis. Use **Atalhos** ou **Opções → Controles → HideClanBySemi** no Minecraft. Remova ou remapeie conflitos nos controles dos mods envolvidos; o aviso não resolve o conflito sozinho. O arquivo nativo `options.txt` continua sendo a fonte principal dos atalhos.
 
 ## HUD e feedback local
 
@@ -198,7 +240,7 @@ config/hideclanbysemi/
 └── import.json                   # fornecido pelo usuário para Importar
 ```
 
-Cada perfil possui detecção, listas, visualização, distância, revelação, HUD, notificações e preferências avançadas. A associação utiliza o endereço exato da conexão em minúsculas, incluindo a porta quando presente. `singleplayer` representa mundos locais. A seleção ocorre na conexão, não a cada troca de dimensão.
+Cada perfil possui detecção, listas, visualização, distância, revelação, proteção de combate, HUD, notificações e preferências avançadas. A associação utiliza o endereço exato da conexão em minúsculas, incluindo a porta quando presente. `singleplayer` representa mundos locais. A seleção ocorre na conexão, não a cada troca de dimensão.
 
 **Exportar para config/hideclanbysemi/export.json** grava o perfil atual. Faça backup de uma exportação anterior antes de exportar novamente. Para importar um perfil exportado, coloque-o em `config/hideclanbysemi/import.json` e selecione a ação Importar; ela cria um perfil novo. Não há seletor externo de arquivos. O perfil padrão é protegido contra exclusão. Configure pela GUI em vez de editar JSON.
 
@@ -315,7 +357,7 @@ A compilação gera:
 - **JARs de desenvolvimento:** podem aparecer em subdiretórios de build; não os distribua como release.
 - **Relatório HTML do JUnit:** `build/reports/tests/test/index.html`.
 
-`dev.hideclanbysemi` contém `client`, `config`, `profile`, `detection`/`detection.strategy`, `rendering`, `reveal`, `gui.components`/`gui.screen`, `hud`, `keybind`, `command`, `notification`, `diagnostic`, `mixin` e `util`. As regras de negócio continuam separadas da integração com o Minecraft. As versões principais ficam em `gradle.properties`; o projeto Gradle chama-se **HideClanBySemi**. Testes e fixtures não integram o JAR instalável. O repositório remoto é [Semi7708s/HideClansBySemi](https://github.com/Semi7708s/HideClansBySemi). Não há CI, Jenkins, automação de releases ou serviço de publicação configurado.
+`dev.hideclanbysemi` contém `client`, `config`, `profile`, `combat`, `detection`/`detection.strategy`, `rendering`, `reveal`, `gui.components`/`gui.screen`, `hud`, `keybind`, `command`, `notification`, `diagnostic`, `mixin` e `util`. As regras de negócio continuam separadas da integração com o Minecraft. As versões principais ficam em `gradle.properties`; o projeto Gradle chama-se **HideClanBySemi**. Testes e fixtures não integram o JAR instalável. O repositório remoto é [Semi7708s/HideClansBySemi](https://github.com/Semi7708s/HideClansBySemi). Não há CI, Jenkins, automação de releases ou serviço de publicação configurado.
 
 Referências técnicas oficiais: [artefato Fabric API](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.92.2%2B1.20.1/), [artefato Yarn](https://maven.fabricmc.net/net/fabricmc/yarn/1.20.1%2Bbuild.10/) e [assinaturas Yarn 1.20.1](https://maven.fabricmc.net/docs/yarn-1.20.1%2Bbuild.10/). Resultados reais, alterações de API e verificações pendentes estão em [VALIDATION.md](docs/VALIDATION.md).
 

@@ -14,10 +14,15 @@ import net.minecraft.text.Text;
 
 public final class HideClanBySemiScreen extends PanelScreen {
   private static final String[] TABS = {
-    "general", "detection", "players", "visual", "reveal", "keys", "profiles", "advanced"
+    "general", "detection", "players", "visual", "reveal", "combat", "keys", "profiles", "advanced"
   };
   private String tab = "general", profileName = "";
   private KeyBinding binding;
+  private int navigationOffset;
+
+  private int navigationCapacity() {
+    return height >= 240 ? TABS.length : Math.max(1, Math.min(TABS.length, (height - 100) / 17));
+  }
 
   public HideClanBySemiScreen(Screen parent) {
     super(parent, "screen.main");
@@ -30,8 +35,10 @@ public final class HideClanBySemiScreen extends PanelScreen {
 
   @Override
   protected void navigation() {
-    int gap = Math.max(17, Math.min(26, (height - 80) / 8));
-    for (int i = 0; i < TABS.length; i++) {
+    int gap = Math.max(17, Math.min(26, (height - 80) / TABS.length));
+    int capacity = navigationCapacity();
+    navigationOffset = Math.min(navigationOffset, Math.max(0, TABS.length - capacity));
+    for (int i = navigationOffset; i < Math.min(TABS.length, navigationOffset + capacity); i++) {
       String name = TABS[i];
       var b =
           addDrawableChild(
@@ -43,10 +50,52 @@ public final class HideClanBySemiScreen extends PanelScreen {
                         scroll = 0;
                         init();
                       })
-                  .dimensions(8, 54 + i * gap, left - 20, gap - 2)
+                  .dimensions(8, 54 + (i - navigationOffset) * gap, left - 20, gap - 2)
                   .build());
       b.active = !tab.equals(name);
+      b.setTooltip(Tooltip.of(Text.translatable("tab." + name)));
     }
+    if (capacity < TABS.length) {
+      var previous =
+          addDrawableChild(
+              ButtonWidget.builder(
+                      Text.literal("↑"),
+                      b -> {
+                        navigationOffset = Math.max(0, navigationOffset - 1);
+                        init();
+                      })
+                  .dimensions(8, height - 48, (left - 24) / 2, 18)
+                  .build());
+      previous.active = navigationOffset > 0;
+      previous.setTooltip(Tooltip.of(Text.translatable("nav.previous")));
+      var next =
+          addDrawableChild(
+              ButtonWidget.builder(
+                      Text.literal("↓"),
+                      b -> {
+                        navigationOffset = Math.min(TABS.length - capacity, navigationOffset + 1);
+                        init();
+                      })
+                  .dimensions(12 + (left - 24) / 2, height - 48, (left - 24) / 2, 18)
+                  .build());
+      next.active = navigationOffset + capacity < TABS.length;
+      next.setTooltip(Tooltip.of(Text.translatable("nav.next")));
+    }
+  }
+
+  @Override
+  public boolean mouseScrolled(double x, double y, double amount) {
+    if (x < left && navigationCapacity() < TABS.length) {
+      navigationOffset =
+          Math.max(
+              0,
+              Math.min(
+                  TABS.length - navigationCapacity(),
+                  navigationOffset - (int) Math.signum(amount)));
+      init();
+      return true;
+    }
+    return super.mouseScrolled(x, y, amount);
   }
 
   @Override
@@ -120,6 +169,33 @@ public final class HideClanBySemiScreen extends PanelScreen {
                     () -> {
                       c.reveal = new ModConfig.Reveal();
                       app.keys.bind(app.keys.reveal, app.keys.reveal.getDefaultKey());
+                      changed();
+                    }));
+      }
+      case "combat" -> {
+        info(tr("combat.help"));
+        fields(c.combat, "combat", null);
+        key(app.keys.suspendProtection);
+        var servers =
+            action(
+                tr("combat.server_profiles"),
+                () -> {
+                  tab = "profiles";
+                  scroll = 0;
+                  init();
+                });
+        if (servers != null)
+          servers.setTooltip(Tooltip.of(Text.translatable("combat.server_profiles.tip")));
+        action(
+            tr("combat.reset"),
+            () ->
+                confirm(
+                    tr("combat.reset"),
+                    () -> {
+                      c.combat = new ModConfig.Combat();
+                      app.combat.suspension.reset();
+                      app.keys.bind(
+                          app.keys.suspendProtection, app.keys.suspendProtection.getDefaultKey());
                       changed();
                     }));
       }
@@ -224,6 +300,7 @@ public final class HideClanBySemiScreen extends PanelScreen {
   private void profileChanged() {
     var app = HideClanBySemiClient.INSTANCE;
     app.reveal.reset();
+    app.combat.suspension.reset();
     app.detection.clear();
     app.notifications.emit("profile", "notice.profile", HideClanBySemiClient.config().name);
     init();

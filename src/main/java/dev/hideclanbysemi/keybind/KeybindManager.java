@@ -16,14 +16,16 @@ public final class KeybindManager {
       mode = register("mode", GLFW.GLFW_KEY_J),
       reveal = register("reveal", GLFW.GLFW_KEY_LEFT_ALT),
       refresh = register("refresh", GLFW.GLFW_KEY_UNKNOWN),
-      hud = register("hud", GLFW.GLFW_KEY_UNKNOWN);
-  public final List<KeyBinding> all = List.of(menu, toggle, mode, reveal, refresh, hud);
+      hud = register("hud", GLFW.GLFW_KEY_UNKNOWN),
+      suspendProtection = register("suspendProtection", GLFW.GLFW_KEY_UNKNOWN);
+  public final List<KeyBinding> all =
+      List.of(menu, toggle, mode, reveal, refresh, hud, suspendProtection);
   private final Map<String, String> legacy =
       LegacyKeybindings.read(FabricLoader.getInstance().getGameDir().resolve("options.txt"));
 
   public void migrateLegacyBindings(MinecraftClient client) {
     int migrated = 0;
-    for (int i = 0; i < all.size(); i++) {
+    for (int i = 0; i < LegacyKeybindings.ACTIONS.size(); i++) {
       String value = legacy.get(LegacyKeybindings.ACTIONS.get(i));
       if (value == null) continue;
       try {
@@ -75,15 +77,19 @@ public final class KeybindManager {
   }
 
   public boolean held(MinecraftClient client) {
-    if (!reveal.isPressed()) return false;
-    InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(reveal);
+    return held(client, reveal);
+  }
+
+  public boolean held(MinecraftClient client, KeyBinding binding) {
+    if (!binding.isPressed()) return false;
+    InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(binding);
     // Poll the native state too, avoiding a stuck binding after a lost release event.
     if (key.getCategory() == InputUtil.Type.MOUSE)
       return GLFW.glfwGetMouseButton(client.getWindow().getHandle(), key.getCode())
           == GLFW.GLFW_PRESS;
     if (key.getCategory() == InputUtil.Type.KEYSYM && key.getCode() != GLFW.GLFW_KEY_UNKNOWN)
       return InputUtil.isKeyPressed(client.getWindow().getHandle(), key.getCode());
-    return reveal.isPressed();
+    return binding.isPressed();
   }
 
   public void bind(KeyBinding key, InputUtil.Key input) {

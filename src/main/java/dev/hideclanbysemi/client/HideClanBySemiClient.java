@@ -22,12 +22,15 @@ public class HideClanBySemiClient implements ClientModInitializer {
   public ProfileManager profiles;
   public final ClanDetectionManager detection = new ClanDetectionManager();
   public final TemporaryRevealManager reveal = new TemporaryRevealManager();
+  public final dev.hideclanbysemi.combat.CombatProtectionManager combat =
+      new dev.hideclanbysemi.combat.CombatProtectionManager();
   public final NotificationManager notifications = new NotificationManager();
   public KeybindManager keys;
   private Object world;
   private Object connection;
   private String server = "";
   public int affectedCount;
+  private boolean lastCombatEnabled;
 
   public static ModConfig config() {
     return INSTANCE.profiles.current;
@@ -39,6 +42,7 @@ public class HideClanBySemiClient implements ClientModInitializer {
     LegacyConfigMigration.migrate(FabricLoader.getInstance().getConfigDir());
     store = new ConfigManager(FabricLoader.getInstance().getConfigDir().resolve("hideclanbysemi"));
     profiles = new ProfileManager(store);
+    lastCombatEnabled = config().combat.enabled;
     keys = new KeybindManager();
     ClientLifecycleEvents.CLIENT_STARTED.register(client -> keys.migrateLegacyBindings(client));
     // Activation is a session state: never activate merely by loading a saved file.
@@ -74,11 +78,14 @@ public class HideClanBySemiClient implements ClientModInitializer {
     if (world != client.world) {
       world = client.world;
       reveal.reset();
+      combat.suspension.reset();
       detection.clear();
       dev.hideclanbysemi.util.LocalSkinCache.clear();
     }
     keys.tick(client);
     detection.tick(client);
+    observeCombatActivation();
+    combat.tick(client);
     boolean changed =
         reveal.update(
             config().enabled && config().mode != RenderMode.NORMAL,
@@ -115,11 +122,21 @@ public class HideClanBySemiClient implements ClientModInitializer {
   public void save() {
     profiles.save();
     detection.invalidate();
+    observeCombatActivation();
+  }
+
+  private void observeCombatActivation() {
+    if (lastCombatEnabled != config().combat.enabled) {
+      lastCombatEnabled = config().combat.enabled;
+      combat.suspension.reset();
+      notifications.combatToggled(lastCombatEnabled);
+    }
   }
 
   public void toggle() {
     config().enabled = !config().enabled;
     reveal.reset();
+    combat.suspension.reset();
     save();
     notifications.emit("toggle", config().enabled ? "notice.on" : "notice.off");
   }

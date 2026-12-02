@@ -39,6 +39,9 @@ public final class ConfigValidator {
     if (c.advanced == null) c.advanced = new ModConfig.Advanced();
     c.advanced.updateTicks = Math.max(5, Math.min(200, c.advanced.updateTicks));
     if (c.notices == null) c.notices = new ModConfig.Notices();
+    if (c.combat == null) c.combat = new ModConfig.Combat();
+    if (c.combat.mode == null)
+      c.combat.mode = dev.hideclanbysemi.combat.AttackProtectionMode.NORMAL;
     if (c.notices.channel == null) c.notices.channel = ModConfig.NoticeChannel.OVERLAY;
     if (c.allies == null) c.allies = new LinkedHashMap<>();
     if (c.exceptions == null) c.exceptions = new LinkedHashMap<>();

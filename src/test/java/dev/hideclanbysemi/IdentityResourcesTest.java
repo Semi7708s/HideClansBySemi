@@ -55,10 +55,19 @@ class IdentityResourcesTest {
   }
 
   @Test
-  void allSixMixinClassesArePackaged() throws Exception {
+  void allOriginalAndCombatMixinClassesArePackaged() throws Exception {
     var mixins = json("hideclanbysemi.mixins.json");
     assertEquals("dev.hideclanbysemi.mixin", mixins.get("package").getAsString());
-    assertEquals(6, mixins.getAsJsonArray("client").size());
+    assertEquals(7, mixins.getAsJsonArray("client").size());
+    for (String original :
+        List.of(
+            "PlayerRendererMixin",
+            "LivingRendererMixin",
+            "HeldItemMixin",
+            "DispatcherMixin",
+            "PlayerListEntryMixin",
+            "DetectionUpdatesMixin"))
+      assertTrue(mixins.getAsJsonArray("client").asList().contains(new JsonPrimitive(original)));
     for (var value : mixins.getAsJsonArray("client")) {
       try (var file =
           getClass()
